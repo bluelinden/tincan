@@ -37,7 +37,10 @@ dnf5 install -y \
   zed \
   gamescope \
   steam \
-  extest
+  extest \
+  wireshark \
+  tcpdump
+  
 
 dnf5 install -y uutils-coreutils
 
