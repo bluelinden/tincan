@@ -1,0 +1,16 @@
+[Unit]
+Description=Apply the image's system-manager config when it changes
+Wants=network-online.target
+After=network-online.target nix-daemon.service
+ConditionPathExists=/usr/share/system-manager.stamp
+
+[Service]
+Type=oneshot
+Environment=HOME=/root
+ExecStart=/usr/bin/bash /usr/lib/system-manager/sync.sh
+RemainAfterExit=yes
+Restart=on-failure
+RestartSec=2min
+
+[Install]
+WantedBy=multi-user.target

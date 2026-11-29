@@ -171,6 +171,43 @@ This template comes with the necessary tooling to index your image on [artifacth
 The `Justfile` contains various commands and configurations for building and managing container images and virtual machine images using Podman and other utilities.
 To use it, you must have installed [just](https://just.systems/man/en/introduction.html) from your package manager or manually. It is available by default on all Universal Blue images.
 
+# System Manager and Nix Graphics
+
+The image ships with Nix (multi-user, flakes enabled) and a mutable `/nix` bind-mounted from `/var/nix`, which persists across image updates. On top of that sits a [system-manager](https://github.com/numtide/system-manager) config in [`system-manager/`](./system-manager) that uses [nix-system-graphics](https://github.com/soupglasses/nix-system-graphics) to populate `/run/opengl-driver` NixOS-style, so programs built with Nix get working OpenGL/Vulkan/VA-API without wrappers.
+
+Since Zirconium is not one of system-manager's officially supported distros, the config sets `system-manager.allowAnyDistro = true` to skip the `/etc/os-release` platform check.
+
+## Automatic application on image updates
+
+The image ships the config at `/usr/share/system-manager` along with a content hash at `/usr/share/system-manager.stamp`. The baked-in `system-manager-sync.service` compares that hash against the last-applied one at boot and re-runs the switch whenever the config in the image changes (new image build, fresh install, or image rollback). It uses the system-manager CLI pinned by the config's own `flake.lock`, so activation always uses the version the config was built against. If the switch fails (e.g. no network yet), it retries every 2 minutes.
+
+This makes the **image the source of truth**: if you apply local, uncommitted config changes with `just system-switch`, they stay active until the next boot, at which point the image's baked config is re-applied. To make changes permanent, commit them and rebuild/redeploy the image.
+
+## Applying the config manually
+
+From this repo checkout:
+
+```bash
+just system-switch
+```
+
+or on any install of this image, using the copy baked into `/usr/share/system-manager`:
+
+```bash
+sudo nix run /usr/share/system-manager#system-manager -- switch --flake /usr/share/system-manager
+```
+
+Activation creates a generation under `/nix/var/nix/profiles/system-manager-profiles/` (on the persistent store), symlinks the managed files into `/etc`, and creates `/run/opengl-driver` via a tmpfiles rule. `/etc` changes survive bootc updates (ostree 3-way merge) and the `/run` symlinks and services are recreated at every boot, so nothing needs re-activating after an update.
+
+Updating inputs (nixpkgs, system-manager, nix-system-graphics):
+
+```bash
+just system-update
+```
+
+Note: SELinux is enforcing on this distro. If activation fails with permission errors on the `/etc` symlinks, check the [system-manager FAQ](https://system-manager.net/main/faq/) SELinux troubleshooting section.
+
+
 ## Environment Variables
 
 - `image_name`: The name of the image (default: "image-template").

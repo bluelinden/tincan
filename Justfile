@@ -18,6 +18,29 @@ deploy-now +MESSAGE:
     jj bookmark set main --revision @-
     jj git push
 
+# Apply the system-manager config to the running system
+[group('Utility')]
+system-switch:
+    #!/usr/bin/env bash
+    set -eoux pipefail
+    # Uses the system-manager CLI pinned by the config's flake.lock
+    nix run ./system-manager#system-manager -- switch --sudo --flake ./system-manager
+    # Record what was applied so system-manager-sync.service doesn't re-apply
+    # the image's config on next boot. NOTE: the image is the source of truth —
+    # if your local config differs from what's baked into the deployed image,
+    # the next boot reverts to the image's config. Build and deploy the image
+    # to make local changes permanent.
+    STAMP=$(cd system-manager && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+    just sudoif mkdir -p /var/lib/system-manager-sync
+    echo "${STAMP}" | just sudoif tee /var/lib/system-manager-sync/stamp > /dev/null
+
+# Update the system-manager flake lockfile (nixpkgs, system-manager, graphics)
+[group('Utility')]
+system-update:
+    #!/usr/bin/env bash
+    set -eoux pipefail
+    nix flake update ./system-manager
+
 [private]
 default:
     @just --list
