@@ -47,7 +47,8 @@ dnf5 install -y \
   steam \
   extest \
   wireshark \
-  tcpdump
+  tcpdump \
+  gnome-control-center # needed for global hotkeys
 
 
 # usb device policy: deny every device not in the allowlist snapshot
