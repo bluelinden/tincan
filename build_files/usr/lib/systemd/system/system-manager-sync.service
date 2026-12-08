@@ -7,6 +7,11 @@ ConditionPathExists=/usr/share/system-manager.stamp
 [Service]
 Type=oneshot
 Environment=HOME=/root
+# The service needs a writable cwd for nix's out-link (and / for the stamp
+# comparison). StateDirectory ensures /var/lib/system-manager-sync exists
+# before the script runs.
+StateDirectory=system-manager-sync
+WorkingDirectory=/var/lib/system-manager-sync
 ExecStart=/usr/bin/bash /usr/lib/system-manager/sync.sh
 RemainAfterExit=yes
 Restart=on-failure

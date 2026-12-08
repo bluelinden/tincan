@@ -1,0 +1,10 @@
+[Unit]
+Description=Deauthorize thunderbolt devices before system sleep
+Before=sleep.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tbolt-gate lock
+
+[Install]
+WantedBy=sleep.target

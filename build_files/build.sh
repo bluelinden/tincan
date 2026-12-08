@@ -15,6 +15,8 @@ dnf5 config-manager enable terra-extras
 
 
 dnf5 -y copr enable bieszczaders/kernel-cachyos-addons
+dnf5 -y copr enable yalter/niri-git
+echo "priority=1" | sudo tee -a /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:yalter:niri-git.repo
 
 dnf5 -y install --allowerasing tlp tlp-pd tlp-rdw
 
@@ -40,7 +42,19 @@ dnf5 install -y \
   extest \
   wireshark \
   tcpdump
-  
+
+
+# usb device policy: deny every device not in the allowlist snapshot
+dnf5 install -y usbguard usbguard-dbus usbguard-notifier usbguard-selinux
+systemctl enable usbguard.service
+systemctl --global enable usbguard-notifier.service
+
+# bootstrap rule so a first boot can't lock a usb keyboard or mouse out;
+# usbguard-snapshot replaces this with the real allowlist
+printf '# USBGuard: no allowlist snapshot taken yet; every device is allowed.\nallow\n' > /etc/usbguard/rules.conf
+
+# thunderbolt gate: bolt only runs and authorizes while a session is unlocked
+systemctl enable tbolt-gate.service tbolt-gate-lock.service
 
 dnf5 install -y uutils-coreutils
 

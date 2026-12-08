@@ -20,6 +20,11 @@ cp -r /ctx/system-manager/. /usr/share/system-manager/
     find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1
 ) > /usr/share/system-manager.stamp
 
+# Bake SELinux file-context rules for system-manager's files in the Nix
+# store into the image, so fresh installs can load its units at boot without
+# waiting for the first switch to add them.
+bash /ctx/usr/lib/system-manager/ensure-labels.sh
+
 # Enable the boot-time sync unit. The unit file itself lands in /usr via the
 # final COPY --from=ctx /usr /usr, which happens after this script runs, so
 # create the wants symlink directly instead of using `systemctl enable`.

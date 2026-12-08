@@ -205,8 +205,40 @@ Updating inputs (nixpkgs, system-manager, nix-system-graphics):
 just system-update
 ```
 
-Note: SELinux is enforcing on this distro. If activation fails with permission errors on the `/etc` symlinks, check the [system-manager FAQ](https://system-manager.net/main/faq/) SELinux troubleshooting section.
+Note: SELinux is enforcing on this distro, and the Nix store on `/var/nix` has no default file contexts (its files are unlabeled `default_t`). Confined domains like systemd can't read system-manager's `/etc` symlinks into the store without help, so the image bakes file-context rules (units → `systemd_unit_file_t`, tmpfiles rules → `etc_t`) and relabels after every switch via `/usr/lib/system-manager/ensure-labels.sh`. It is idempotent and also runs at image build time and after every `system-manager-sync.service` activation.
 
+
+# USB device policy
+
+The image ships [USBGuard](https://usbguard.github.io/) with the daemon enabled from boot and a notifier in the user session. Unknown USB devices are denied from the moment the daemon starts (before login) and stay denied while the machine is asleep; a device attached during sleep is only enumerated at wake-up and then blocked like any other unknown device. Enforcement never relaxes, so no lock/unlock hooks are involved.
+
+The allowlist lives in `/etc/usbguard/rules.conf` (survives image updates) and comes from a snapshot of the devices attached to the machine:
+
+| State | Rule set | Effect |
+|-------|----------|--------|
+| Before the first snapshot | catch-all `allow` (bootstrap) | every device works, nothing is enforced |
+| After `sudo usbguard-snapshot` | generated allow rules + catch-all `block` | only devices attached at snapshot time are allowed |
+
+`usbguard-snapshot` is baked into `/usr/bin`; run it once after booting this image, and again whenever a newly attached device should be allowed:
+
+```bash
+sudo usbguard-snapshot
+```
+
+Blocked devices raise a desktop notification instead of failing silently. For one-off decisions without re-snapshotting, `sudo usbguard list-devices` shows device IDs and `sudo usbguard allow-device -p <id>` appends a permanent allow rule.
+
+## Thunderbolt gate
+
+Thunderbolt (bolt) follows the same rule as USB, on top of bolt's own security: PCIe tunnels over Thunderbolt — the DMA-capable part — are only authorized while a session is unlocked. Before login, while the screen is locked, and while asleep, a connected dock is deauthorized and bolt itself is stopped, so nothing tunnels.
+
+| State | bolt daemon | Thunderbolt peripherals |
+|-------|-------------|------------------------|
+| No active unlocked session | not running (`ConditionPathExists` gate) | deauthorized in the kernel |
+| Unlocked session (wayland/x11/tty) | running, auth-mode enabled | auto-authorized by bolt as usual |
+
+The gate is `tbolt-gate.service` (polls logind every 2 s via `/usr/libexec/tbolt-gate`) plus `tbolt-gate-lock.service`, a sleep hook that deauthorizes synchronously before suspend. A drop-in condition on `bolt.service` (`/usr/lib/systemd/system/bolt.service.d/tbolt-gate.conf`) keeps bolt from ever starting without the marker, so even a reboot after a crash-while-unlocked cannot tunnel before login. niri sets logind's `LockedHint` on lock/unlock, which is what the poll reads.
+
+Known consequences: a dock's USB ports and displays are dead until you unlock (use the laptop's own keyboard on the lock screen), and the deauthorize-on-lock path is a kernel sysfs write that has not been exercised against a connected device.
 
 ## Environment Variables
 

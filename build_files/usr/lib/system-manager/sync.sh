@@ -21,6 +21,10 @@ fi
 
 current="$(cat "${STAMP}")"
 mkdir -p "${STATE_DIR}"
+# The system-manager engine runs `nix build` with an out-link in the current
+# working directory. A systemd service starts in /, which is read-only on an
+# atomic distro, so switch to a writable directory first.
+cd "${STATE_DIR}"
 if [[ -f "${STATE_DIR}/stamp" && "$(cat "${STATE_DIR}/stamp")" == "${current}" ]]; then
     echo "system-manager config ${current:0:12} already active, nothing to do."
     exit 0
@@ -30,6 +34,11 @@ echo "system-manager config changed to ${current:0:12}, applying..."
 nix --extra-experimental-features "nix-command flakes" run \
     "${CONFIG_DIR}#system-manager" -- \
     switch --flake "${CONFIG_DIR}"
+
+# Under SELinux enforcing, systemd cannot read the new /etc symlinks into
+# the Nix store until they are relabeled; do it now, before recording the
+# stamp, so a failure here is retried on the next boot.
+/usr/lib/system-manager/ensure-labels.sh
 
 echo "${current}" > "${STATE_DIR}/stamp"
 echo "system-manager config applied."

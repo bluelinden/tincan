@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Gate thunderbolt behind the session lock state: bolt runs and authorizes
+# devices only while a session is unlocked. Locked, asleep, and pre-login
+# states deny everything, including previously authorized docks.
+set -u
+
+MARKER=/run/tbolt-gate/unlocked
+POLL=2
+
+# Tear down the tunnels of connected peripherals by clearing their kernel
+# authorization state. Works because the domain exposes deauthorization=1.
+deauthorize() {
+    local dev name
+    for dev in /sys/bus/thunderbolt/devices/*; do
+        name="$(basename "$dev")"
+        # skip the host router, and routers nested below a peripheral
+        case "$name" in *.*|*-0) continue ;; esac
+        [[ -e "$dev/authorized" ]] || continue
+        if [[ "$(cat "$dev/authorized" 2>/dev/null)" != 0 ]]; then
+            echo 0 > "$dev/authorized" || echo "tbolt-gate: deauthorizing $name failed" >&2
+        fi
+    done
+}
+
+deny() {
+    rm -f "${MARKER}"
+    # persist the lockdown so a daemon started later boots into it
+    boltctl config auth-mode disabled
+    systemctl stop bolt.service
+    deauthorize
+}
+
+allow() {
+    mkdir -p "$(dirname "${MARKER}")"
+    touch "${MARKER}"
+    systemctl start bolt.service
+    boltctl config auth-mode enabled
+}
+
+session_unlocked() {
+    local session line active="" locked="" type=""
+    while read -r session _; do
+        while IFS= read -r line; do
+            case "${line}" in
+                Active=*) active="${line#Active=}" ;;
+                LockedHint=*) locked="${line#LockedHint=}" ;;
+                Type=*) type="${line#Type=}" ;;
+            esac
+        done < <(loginctl show-session "${session}" -p Active -p LockedHint -p Type 2>/dev/null)
+        if [[ "${active}" == yes && "${locked}" == no && "${type}" =~ ^(wayland|x11|tty)$ ]]; then
+            return 0
+        fi
+    done < <(loginctl list-sessions --no-legend 2>/dev/null)
+    return 1
+}
+
+case "${1:-run}" in
+    lock)
+        deny
+        ;;
+    run)
+        state=deny
+        while sleep "${POLL}"; do
+            if session_unlocked; then
+                if [[ "${state}" != allow ]]; then
+                    allow
+                    state=allow
+                fi
+            else
+                if [[ "${state}" != deny ]]; then
+                    deny
+                    state=deny
+                fi
+            fi
+        done
+        ;;
+    *)
+        echo "usage: tbolt-gate [run|lock]" >&2
+        exit 1
+        ;;
+esac

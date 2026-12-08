@@ -33,6 +33,9 @@ system-switch:
     STAMP=$(cd system-manager && find . -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
     just sudoif mkdir -p /var/lib/system-manager-sync
     echo "${STAMP}" | just sudoif tee /var/lib/system-manager-sync/stamp > /dev/null
+    # Relabel the /etc symlinks system-manager just created so SELinux
+    # enforcing lets systemd load its units and tmpfiles rules.
+    just sudoif bash build_files/usr/lib/system-manager/ensure-labels.sh
 
 # Update the system-manager flake lockfile (nixpkgs, system-manager, graphics)
 [group('Utility')]

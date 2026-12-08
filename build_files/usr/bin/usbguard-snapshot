@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Rebuild the USBGuard allowlist from the USB devices attached right now.
+# Everything not attached at snapshot time is blocked from then on.
+set -euo pipefail
+
+RULES=/etc/usbguard/rules.conf
+
+if [[ ${EUID} -ne 0 ]]; then
+    echo "Run as root: sudo usbguard-snapshot" >&2
+    exit 1
+fi
+
+tmp="$(mktemp)"
+trap 'rm -f "${tmp}"' EXIT
+
+{
+    echo "# Allowlist of devices attached at $(date -u '+%Y-%m-%d %H:%M UTC')."
+    echo "# Re-run 'sudo usbguard-snapshot' with a device attached to allow it."
+    usbguard generate-policy -t block
+} > "${tmp}"
+
+install -m 0600 -o root -g root "${tmp}" "${RULES}"
+systemctl restart usbguard
+
+echo "Allowlist applied to ${RULES}: $(grep -c '^allow ' "${RULES}") device(s) allowed, all others blocked."
