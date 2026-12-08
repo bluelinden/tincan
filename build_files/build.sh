@@ -16,11 +16,14 @@ dnf5 config-manager enable terra-extras
 
 dnf5 -y copr enable bieszczaders/kernel-cachyos-addons
 dnf5 -y copr enable yalter/niri-git
-echo "priority=1" | sudo tee -a /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:yalter:niri-git.repo
+echo "priority=1" | tee -a /etc/yum.repos.d/_copr:copr.fedorainfracloud.org:yalter:niri-git.repo
 
 dnf5 -y install --allowerasing tlp tlp-pd tlp-rdw
 
-dnf5 -y install --allowerasing niri
+# The COPR's release builds (26.04 etc.) sort higher than its git builds
+# (0.0.git.NNNN.hash), so a plain "install niri" always picks the release.
+# Select the git series explicitly instead.
+dnf5 -y install --allowerasing 'niri-0.0.git.*'
 
 
 # base utilities

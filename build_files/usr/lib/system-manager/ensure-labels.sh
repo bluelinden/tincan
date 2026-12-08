@@ -23,6 +23,9 @@ RULES=(
     "/var/nix/store/[^/]+/.+\.(service|socket|target|timer|mount|path|slice)$:systemd_unit_file_t"
     "/nix/store/[^/]+/lib/tmpfiles\.d/.+\.conf$:etc_t"
     "/var/nix/store/[^/]+/lib/tmpfiles\.d/.+\.conf$:etc_t"
+    # Executables the units run (systemd refuses to exec unlabeled store paths)
+    "/nix/store/[^/]+/bin/[^/]+$:bin_t"
+    "/var/nix/store/[^/]+/bin/[^/]+$:bin_t"
 )
 
 # Register the file-context rules (persisted in /etc/selinux). The /var/nix
@@ -62,6 +65,26 @@ label() {
 # including the .wants/.requires directories.
 while IFS= read -r -d '' link; do
     label "${link}" systemd_unit_file_t
+
+    # Also relabel the executables those units run: Exec*=/nix/store/...
+    # Without this, the services fail at step EXEC with permission denied.
+    unit="$(readlink -f "${link}")"
+    case "${unit}" in
+        *.service) ;;
+        *) continue ;;
+    esac
+    while IFS= read -r exe; do
+        exe="$(readlink -f "${exe}")"
+        case "${exe}" in
+            /nix/store/* | /var/nix/store/*) ;;
+            *) continue ;;
+        esac
+        if command -v restorecon >/dev/null 2>&1; then
+            restorecon -v "${exe}" || chcon -t bin_t "${exe}"
+        else
+            chcon -t bin_t "${exe}"
+        fi
+    done < <(grep -hoE '^Exec[^ =]*=/nix/store/[^ ;]+' "${unit}" 2>/dev/null | cut -d= -f2 | sort -u)
 done < <(find /etc/systemd/system -type l -lname '/nix/store/*' -print0 2>/dev/null)
 
 # The tmpfiles rules that recreate /run/opengl-driver at boot.
@@ -69,11 +92,17 @@ if [ -e /etc/tmpfiles.d/00-system-manager.conf ]; then
     label /etc/tmpfiles.d/00-system-manager.conf etc_t
 fi
 
-# Make PID 1 pick up the now-readable units and start the system-manager
-# target. Skipped when systemd is not running (e.g. during image builds).
+# Make PID 1 pick up the now-readable units and (re)start them. Skipped when
+# systemd is not running (e.g. during image builds). Starting the target
+# alone is not enough: it may already be "reached" while its services are in
+# failed state, so start the known ones explicitly too.
 if command -v systemctl >/dev/null 2>&1 && [ -d /run/systemd/system ]; then
     systemctl daemon-reload || true
     if [ -e /etc/systemd/system/system-manager.target ]; then
         systemctl start system-manager.target || true
+    fi
+    # Creates the /run/system-manager/sw symlink that PATH entries point at.
+    if [ -e /etc/systemd/system/system-manager-path.service ]; then
+        systemctl start system-manager-path.service || true
     fi
 fi

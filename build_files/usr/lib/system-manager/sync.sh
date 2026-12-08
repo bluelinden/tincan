@@ -38,7 +38,7 @@ nix --extra-experimental-features "nix-command flakes" run \
 # Under SELinux enforcing, systemd cannot read the new /etc symlinks into
 # the Nix store until they are relabeled; do it now, before recording the
 # stamp, so a failure here is retried on the next boot.
-/usr/lib/system-manager/ensure-labels.sh
+bash /usr/lib/system-manager/ensure-labels.sh
 
 echo "${current}" > "${STATE_DIR}/stamp"
 echo "system-manager config applied."
