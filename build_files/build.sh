@@ -20,6 +20,9 @@ echo "priority=1" | sudo tee -a /etc/yum.repos.d/_copr:copr.fedorainfracloud.org
 
 dnf5 -y install --allowerasing tlp tlp-pd tlp-rdw
 
+dnf5 -y install --allowerasing niri
+
+
 # base utilities
 dnf5 install -y \
   helix \
