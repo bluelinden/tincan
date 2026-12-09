@@ -35,7 +35,8 @@ dnf5 install -y \
   libvirt \
   intel-opencl \
   oneapi-level-zero \
-  intel-level-zero
+  intel-level-zero \
+  gtk4-layer-shell
 
   # dkms-v4l2loopback \
 
