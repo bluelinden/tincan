@@ -30,11 +30,28 @@ deny() {
     deauthorize
 }
 
+# bolt only authorizes devices on plug events, so anything deauthorized
+# while locked needs to be authorized again once the daemon is back.
+authorize() {
+    local dev name uuid
+    for dev in /sys/bus/thunderbolt/devices/*; do
+        name="$(basename "$dev")"
+        # skip the host router
+        case "$name" in *-0) continue ;; esac
+        [[ -e "$dev/authorized" ]] || continue
+        [[ "$(cat "$dev/authorized" 2>/dev/null)" == 0 ]] || continue
+        uuid="$(cat "$dev/unique_id" 2>/dev/null)" || continue
+        # glob order puts a parent router before its children
+        boltctl authorize "${uuid}" || echo "tbolt-gate: authorizing ${name} failed" >&2
+    done
+}
+
 allow() {
     mkdir -p "$(dirname "${MARKER}")"
     touch "${MARKER}"
     systemctl start bolt.service
     boltctl config auth-mode enabled
+    authorize
 }
 
 session_unlocked() {

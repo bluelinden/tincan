@@ -234,9 +234,9 @@ Thunderbolt (bolt) follows the same rule as USB, on top of bolt's own security: 
 | State | bolt daemon | Thunderbolt peripherals |
 |-------|-------------|------------------------|
 | No active unlocked session | not running (`ConditionPathExists` gate) | deauthorized in the kernel |
-| Unlocked session (wayland/x11/tty) | running, auth-mode enabled | auto-authorized by bolt as usual |
+| Unlocked session (wayland/x11/tty) | running, auth-mode enabled | auto-authorized by bolt as usual; devices deauthorized while locked are re-authorized by the gate on unlock |
 
-The gate is `tbolt-gate.service` (polls logind every 2 s via `/usr/libexec/tbolt-gate`) plus `tbolt-gate-lock.service`, a sleep hook that deauthorizes synchronously before suspend. A drop-in condition on `bolt.service` (`/usr/lib/systemd/system/bolt.service.d/tbolt-gate.conf`) keeps bolt from ever starting without the marker, so even a reboot after a crash-while-unlocked cannot tunnel before login. niri sets logind's `LockedHint` on lock/unlock, which is what the poll reads.
+The gate is `tbolt-gate.service` (polls logind every 2 s via `/usr/libexec/tbolt-gate`) plus `tbolt-gate-lock.service`, a sleep hook that deauthorizes synchronously before suspend. A drop-in condition on `bolt.service` (`/usr/lib/systemd/system/bolt.service.d/tbolt-gate.conf`) keeps bolt from ever starting without the marker, so even a reboot after a crash-while-unlocked cannot tunnel before login. niri sets logind's `LockedHint` on lock/unlock, which is what the poll reads. Bolt itself only authorizes on plug events, so on unlock the gate also runs `boltctl authorize` for every connected device still reading `authorized` 0.
 
 Known consequences: a dock's USB ports and displays are dead until you unlock (use the laptop's own keyboard on the lock screen), and the deauthorize-on-lock path is a kernel sysfs write that has not been exercised against a connected device.
 
