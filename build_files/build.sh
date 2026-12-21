@@ -78,6 +78,13 @@ install -m755 -D /tmp/qmk_id /usr/lib/udev/qmk_id
 install -m644 -D /tmp/50-qmk.rules /etc/udev/rules.d/50-qmk.rules
 install -m644 -D /tmp/60-steam-input.rules /etc/udev/rules.d/60-steam-input.rules
 
+
+systemd-sysusers || true
+
+RUN chgrp wireshark /usr/bin/dumpcap && \
+    chmod 750 /usr/bin/dumpcap && \
+    setcap cap_net_raw,cap_net_admin=eip /usr/bin/dumpcap
+
 # Use a COPR Example:
 #
 # dnf5 -y copr enable ublue-os/staging
