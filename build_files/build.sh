@@ -10,6 +10,10 @@ dnf5 -y install terra-release-extras
 dnf5 config-manager enable terra
 dnf5 config-manager enable terra-extras
 
+dnf5 -y config-manager addrepo --from-repofile=https://repository.mullvad.net/rpm/stable/mullvad.repo
+
+dnf5 -y install mullvad-vpn
+
 # why the fuck?? seemed to be an issue with cOS kernel. not minding it for now.
 # rpm --erase fdk-aac-2.0.3-1.fc44.x86_64 --nodeps
 
@@ -81,7 +85,7 @@ install -m644 -D /tmp/60-steam-input.rules /etc/udev/rules.d/60-steam-input.rule
 
 systemd-sysusers || true
 
-RUN chgrp wireshark /usr/bin/dumpcap && \
+chgrp wireshark /usr/bin/dumpcap && \
     chmod 750 /usr/bin/dumpcap && \
     setcap cap_net_raw,cap_net_admin=eip /usr/bin/dumpcap
 
